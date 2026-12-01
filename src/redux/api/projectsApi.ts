@@ -56,10 +56,43 @@ export interface GetProjectsResponseData {
 
 export type GetProjectsApiResponse = ApiResponse<GetProjectsResponseData>;
 
+export type ContractSignatureStatus =
+  | "not_sent"
+  | "sent"
+  | "delivered"
+  | "viewed"
+  | "completed"
+  | "declined"
+  | "voided"
+  | "expired";
+
+/** DocuSign state for a project's agreement. Customers sign from the DocuSign email only. */
+export interface ContractSignature {
+  envelopeId?: string;
+  status: ContractSignatureStatus;
+  statusLabel: string;
+  signerName: string;
+  signerEmail: string;
+  documentName: string;
+  sentAt?: string | null;
+  deliveredAt?: string | null;
+  viewedAt?: string | null;
+  completedAt?: string | null;
+  declinedAt?: string | null;
+  voidedAt?: string | null;
+  declineReason?: string;
+  signedPdfUrl: string;
+  canSend?: boolean;
+  canRemind?: boolean;
+  canDownload: boolean;
+}
+
+export type GetProjectContractApiResponse = ApiResponse<{ signature: ContractSignature }>;
+
 export const projectsApi = createApi({
   reducerPath: "projectsApi",
   baseQuery: baseQueryWithReauth,
-  tagTypes: ["Projects", "Drawings", "Quotation", "CustomerDrawings", "ProjectBuildings", "BuildingDrawings", "ProjectMedia"],
+  tagTypes: ["Projects", "Drawings", "Quotation", "CustomerDrawings", "ProjectBuildings", "BuildingDrawings", "ProjectMedia", "ProjectContract"],
   endpoints: (builder) => ({
     getProjects: builder.query<GetProjectsResponseData, GetProjectsParams>({
       query: ({ page, limit, tab, status }) => {
@@ -86,6 +119,15 @@ export const projectsApi = createApi({
         body,
       }),
       invalidatesTags: ["Projects"],
+    }),
+    getProjectContract: builder.query<ContractSignature | null, string>({
+      query: (leadId) => ({
+        url: `/api/customer/projects/${encodeURIComponent(leadId)}/contract`,
+        method: "GET",
+      }),
+      transformResponse: (response: GetProjectContractApiResponse) =>
+        response.data?.signature ?? null,
+      providesTags: (_result, _error, leadId) => [{ type: "ProjectContract", id: leadId }],
     }),
     getProjectDetails: builder.query<ProjectDetailsResponseData, string>({
       query: (id) => ({
@@ -949,6 +991,7 @@ export const {
   useGetProjectsQuery,
   useCreateProjectMutation,
   useGetProjectDetailsQuery,
+  useGetProjectContractQuery,
   useGetProjectDrawingsQuery,
   useUpdateDrawingStatusMutation,
   useApproveDrawingMutation,
