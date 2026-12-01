@@ -26,6 +26,7 @@ import TrackLeadsLifecycleModal from "@/components/my_projects/TrackLeadsLifecyc
 import SuccessModal from "@/components/common_components/SuccessModal";
 import Modal from "@/components/common_components/Modal";
 import ProjectImages from "@/components/my_projects/ProjectImages";
+import ProjectContractStatus from "@/components/my_projects/ProjectContractStatus";
 
 const tabs = [
   "Basic info",
@@ -320,6 +321,13 @@ const ProjectDetailsPage = () => {
           ))}
         </div>
       </div>
+
+      {/* DocuSign agreement status (renders nothing until a contract is sent) */}
+      {id && (
+        <div className="max-w-7xl">
+          <ProjectContractStatus leadId={id} />
+        </div>
+      )}
 
       {/* Content Area */}
       <div className="min-h-[400px] max-w-7xl">
