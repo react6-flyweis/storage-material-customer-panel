@@ -177,6 +177,8 @@ export default function InvoicePreview() {
         billingAddress={apiInvoice.billingAddress}
         recipientAddress={apiInvoice.recipientAddress}
         bankDetails={apiInvoice.bankDetails}
+        companyBrand={apiInvoice.companyBrand}
+        company={apiInvoice.company}
         customer={customerObj}
         items={resolvedInvoice.items}
         stages={resolvedInvoice.stages}

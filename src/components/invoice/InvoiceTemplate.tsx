@@ -1,4 +1,4 @@
-import logo from "@/assets/logo.png";
+import sbdLogo from "@/assets/steel-building-depot-logo.png";
 import type {
   InvoiceAddress,
   InvoiceBankDetails,
@@ -93,6 +93,15 @@ export interface InvoiceTemplateProps {
   depositAmount?: number;
   companyEmail?: string;
   companyWebsite?: string;
+  companyBrand?: "SBD" | "SM" | null;
+  company?: {
+    key: "SBD" | "SM";
+    name: string;
+    addressLines?: string[];
+    email?: string;
+    website?: string;
+    logoUrl?: string;
+  } | null;
   billingAddress?: InvoiceAddress | null;
   recipientAddress?: InvoiceAddress | null;
   bankDetails?: InvoiceBankDetails | null;
@@ -134,6 +143,10 @@ export default function InvoiceTemplate({
   total = 0,
   discount = 0,
   depositAmount,
+  companyEmail,
+  companyWebsite,
+  companyBrand,
+  company,
   billingAddress,
   recipientAddress,
   bankDetails,
@@ -145,13 +158,39 @@ export default function InvoiceTemplate({
   const FALLBACK_IMAGE =
     "https://images.unsplash.com/photo-1504307651254-35680f356dfd?q=80&w=2670&auto=format&fit=crop";
 
+  const brand =
+    companyBrand === "SM" || company?.key === "SM" ? "SM" : "SBD";
   const sellerAddress = billingAddress;
   const sellerCompanyName =
-    sellerAddress?.companyName || "STEEL BUILDING DEPOT";
-  const sellerLines = getAddressLines(
-    sellerAddress,
-    DEFAULT_COMPANY_ADDRESS_LINES,
-  );
+    company?.name ||
+    sellerAddress?.companyName ||
+    (brand === "SM" ? "STORAGE MATERIALS" : "STEEL BUILDING DEPOT");
+  const brandEmail =
+    company?.email ||
+    companyEmail ||
+    (brand === "SM"
+      ? "travis@storagematerials.com"
+      : "info@steelbuildingdepot.com");
+  const brandWebsite =
+    company?.website ||
+    companyWebsite ||
+    (brand === "SM"
+      ? "www.storagematerials.com"
+      : "www.steelbuildingdepot.com");
+  const baseAddressLines =
+    company?.addressLines && company.addressLines.length > 0
+      ? company.addressLines
+      : getAddressLines(
+          sellerAddress,
+          DEFAULT_COMPANY_ADDRESS_LINES.slice(0, 3),
+        );
+  const sellerLines = [
+    ...baseAddressLines.filter(
+      (l) => l !== brandEmail && l !== brandWebsite,
+    ),
+    brandEmail,
+    brandWebsite,
+  ];
 
   const customerFullName = customer
     ? `${customer.firstName ?? ""} ${customer.lastName ?? ""}`.trim()
@@ -193,11 +232,28 @@ export default function InvoiceTemplate({
         <div className="space-y-4">
           <div className="flex items-center gap-2">
             <div className="flex items-center shrink-0">
-              <img
-                src={logo}
-                alt="Logo"
-                className="h-10 max-w-56 object-contain object-left"
-              />
+              {company?.logoUrl ? (
+                <img
+                  src={company.logoUrl}
+                  alt={sellerCompanyName}
+                  className="h-10 max-w-56 object-contain object-left"
+                />
+              ) : brand === "SM" ? (
+                <div className="flex flex-col">
+                  <span className="text-lg font-black tracking-tight text-[#04296B] uppercase leading-none">
+                    Storage Materials
+                  </span>
+                  <span className="text-[10px] font-semibold tracking-widest text-gray-500 uppercase mt-0.5">
+                    Steel Investments LLC
+                  </span>
+                </div>
+              ) : (
+                <img
+                  src={sbdLogo}
+                  alt="Steel Building Depot Logo"
+                  className="h-10 max-w-56 object-contain object-left"
+                />
+              )}
             </div>
           </div>
 

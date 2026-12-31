@@ -139,6 +139,15 @@ export interface InvoiceDetail {
       };
   quotationId: string | null;
   invoiceNumber: string;
+  companyBrand?: "SBD" | "SM" | null;
+  company?: {
+    key: "SBD" | "SM";
+    name: string;
+    addressLines?: string[];
+    email?: string;
+    website?: string;
+    logoUrl?: string;
+  } | null;
   date: string;
   paymentScheduleId: string | null;
   paymentScheduleStageId?: string | null;
