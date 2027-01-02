@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, useCallback, useMemo } from "react";
 import ChatInfoDrawer from "./chatInfoModal";
-import { Search, MessageCircle, MoveLeft, AlertCircle } from "lucide-react";
+import { Search, MessageCircle, MoveLeft, AlertCircle, Loader2 } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import logo from "../../assets/logo.png";
 import { useAppSelector } from "@/redux/hooks";
@@ -42,18 +42,40 @@ function formatTime(val?: string) {
   return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })} ${timeStr}`;
 }
 
+const MESSAGES_PAGE_LIMIT = 50;
+
 export default function CommunicationView() {
   const currentUser = useAppSelector((state) => state.auth.user);
+  const conversationKey = currentUser?._id || currentUser?.customerId || "default";
 
   const [mobileChatOpen, setMobileChatOpen] = useState(true);
   const [openInfoModal, setOpenInfoModal] = useState(false);
   const [inputText, setInputText] = useState("");
   const [searchQuery, setSearchQuery] = useState("");
   const [messages, setMessages] = useState<DirectChatMessage[]>([]);
+  const [page, setPage] = useState(1);
+  const [prevConversationKey, setPrevConversationKey] = useState(conversationKey);
   const [isSocketConnected, setIsSocketConnected] = useState(false);
 
   const socketRef = useRef<Socket | null>(null);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const prevScrollHeightRef = useRef<number | null>(null);
+  const isInitialScrollDoneRef = useRef(false);
+  const shouldScrollToBottomRef = useRef(false);
+
+  // Reset pagination & accumulated messages when switching conversations
+  if (conversationKey !== prevConversationKey) {
+    setPrevConversationKey(conversationKey);
+    setPage(1);
+    setMessages([]);
+  }
+
+  useEffect(() => {
+    prevScrollHeightRef.current = null;
+    isInitialScrollDoneRef.current = false;
+    shouldScrollToBottomRef.current = false;
+  }, [conversationKey]);
 
   // RTK Query hooks
   const { data: summaryData, refetch: refetchSummary } = useGetDirectChatSummaryQuery(
@@ -61,27 +83,64 @@ export default function CommunicationView() {
     { pollingInterval: 20000 }
   );
 
-  const { data: historyData } = useGetDirectChatMessagesQuery({
-    page: 1,
-    limit: 100,
+  const {
+    data: historyData,
+    isLoading: isLoadingHistory,
+    isFetching: isFetchingHistory,
+  } = useGetDirectChatMessagesQuery({
+    page,
+    limit: MESSAGES_PAGE_LIMIT,
   });
 
   const [sendDirectMessage, { isLoading: isSending }] =
     useSendDirectChatMessageMutation();
 
-  // Load backend message history
-  useEffect(() => {
+  const hasMore = useMemo(() => {
+    if (!historyData?.data) return true;
+    const rawList: DirectChatMessage[] = Array.isArray(historyData.data)
+      ? historyData.data
+      : historyData.data.messages || [];
+    const pagination = !Array.isArray(historyData.data)
+      ? historyData.data.pagination
+      : undefined;
+
+    if (pagination) {
+      if (typeof pagination.hasMore === "boolean") return pagination.hasMore;
+      if (typeof pagination.total === "number") {
+        return pagination.page * pagination.limit < pagination.total;
+      }
+    }
+    return rawList.length >= MESSAGES_PAGE_LIMIT;
+  }, [historyData]);
+
+  // Accumulate & deduplicate backend message history across pages
+  const [prevHistoryData, setPrevHistoryData] = useState(historyData);
+  if (historyData !== prevHistoryData) {
+    setPrevHistoryData(historyData);
     if (historyData?.data) {
       const rawList: DirectChatMessage[] = Array.isArray(historyData.data)
         ? historyData.data
         : historyData.data.messages || [];
 
-      const sorted = [...rawList].sort(
+      const sortedBatch = [...rawList].sort(
         (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
       );
-      setMessages(sorted);
+
+      setMessages((prev) => {
+        const existingIds = new Set(
+          prev.map((m) => m._id || m.messageId).filter(Boolean)
+        );
+        const newItems = sortedBatch.filter((m) => {
+          const id = m._id || m.messageId;
+          return !id || !existingIds.has(id);
+        });
+        if (newItems.length === 0) return prev;
+        return [...prev, ...newItems].sort(
+          (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
+        );
+      });
     }
-  }, [historyData]);
+  }
 
   // Real-time socket
   useEffect(() => {
@@ -100,7 +159,7 @@ export default function CommunicationView() {
       setIsSocketConnected(false);
     });
 
-    socket.on("customer_direct_message", (incoming: any) => {
+    socket.on("customer_direct_message", (incoming: Partial<DirectChatMessage> & { content: string }) => {
       const newMsg: DirectChatMessage = {
         messageId: incoming.messageId || incoming._id,
         _id: incoming._id || incoming.messageId,
@@ -112,6 +171,14 @@ export default function CommunicationView() {
         isReadByCustomer: false,
         isReadByStaff: true,
       };
+
+      const el = scrollContainerRef.current;
+      const isNearBottom = el
+        ? el.scrollHeight - el.scrollTop - el.clientHeight < 150
+        : true;
+      if (isNearBottom) {
+        shouldScrollToBottomRef.current = true;
+      }
 
       setMessages((prev) => {
         const idToMatch = newMsg.messageId || newMsg._id;
@@ -130,10 +197,46 @@ export default function CommunicationView() {
     };
   }, [currentUser?._id, currentUser?.customerId, refetchSummary]);
 
-  // Scroll to bottom on updates
-  useEffect(() => {
-    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+  // Preserve scroll position when prepending older messages, or scroll to bottom on initial/new message
+  useLayoutEffect(() => {
+    const el = scrollContainerRef.current;
+
+    if (el && prevScrollHeightRef.current !== null) {
+      const heightDiff = el.scrollHeight - prevScrollHeightRef.current;
+      el.scrollTop = el.scrollTop + heightDiff;
+      prevScrollHeightRef.current = null;
+      return;
+    }
+
+    if (!isInitialScrollDoneRef.current && messages.length > 0) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "auto" });
+      isInitialScrollDoneRef.current = true;
+      return;
+    }
+
+    if (shouldScrollToBottomRef.current) {
+      messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
+      shouldScrollToBottomRef.current = false;
+    }
   }, [messages]);
+
+  const handleMessagesScroll = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (
+      !el ||
+      !hasMore ||
+      isFetchingHistory ||
+      searchQuery.trim() ||
+      messages.length === 0
+    ) {
+      return;
+    }
+
+    if (el.scrollTop <= 80) {
+      prevScrollHeightRef.current = el.scrollHeight;
+      setPage((prev) => prev + 1);
+    }
+  }, [hasMore, isFetchingHistory, searchQuery, messages.length]);
 
   // Send message
   const handleSendMessage = async () => {
@@ -153,11 +256,17 @@ export default function CommunicationView() {
       isReadByStaff: false,
     };
 
+    shouldScrollToBottomRef.current = true;
     setMessages((prev) => [...prev, optimisticMsg]);
     setInputText("");
 
     try {
-      await sendDirectMessage({ content: text }).unwrap();
+      const res = await sendDirectMessage({ content: text }).unwrap();
+      if (res?.data) {
+        setMessages((prev) =>
+          prev.map((m) => ((m._id || m.messageId) === tempId ? res.data! : m))
+        );
+      }
       refetchSummary();
     } catch {
       // Message stays in UI
@@ -353,8 +462,22 @@ export default function CommunicationView() {
             </div>
 
             {/* Thread Messages */}
-            <div className="p-6 space-y-6 flex-1 overflow-y-auto bg-white">
-              {filteredMessages.length === 0 ? (
+            <div
+              ref={scrollContainerRef}
+              onScroll={handleMessagesScroll}
+              className="p-6 space-y-6 flex-1 overflow-y-auto bg-white"
+            >
+              {isFetchingHistory && page > 1 && (
+                <div className="flex items-center justify-center gap-2 py-2 text-xs text-[#6B7280]">
+                  <Loader2 className="h-4 w-4 animate-spin text-[#2563EB]" />
+                  <span>Loading older messages...</span>
+                </div>
+              )}
+              {isLoadingHistory && messages.length === 0 ? (
+                <div className="py-16 flex items-center justify-center">
+                  <Loader2 className="h-6 w-6 animate-spin text-[#2563EB]" />
+                </div>
+              ) : filteredMessages.length === 0 ? (
                 <div className="py-16 flex flex-col items-center justify-center text-center text-[#6B7280]">
                   <div className="h-16 w-16 flex items-center justify-center rounded-full bg-blue-50 text-blue-600 mb-3">
                     <MessageCircle className="w-8 h-8" />

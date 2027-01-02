@@ -1,9 +1,11 @@
+import { useState } from "react";
 import GreenCallIcon from "../../assets/icon/GreenCallIcon.svg";
 import DarkBlueMailIcon from "../../assets/icon/DarkBlueMailIcon.svg";
 import PurpleBellIcon from "../../assets/icon/PurpleBellIcon.svg";
 import BlueMellIcon from "../../assets/icon/BlueMellIcon.svg";
 import { useGetProjectFollowUpsQuery, type FollowUpItem } from "@/redux/api/projectsApi";
 import { Loader2 } from "lucide-react";
+import { PaginationComp } from "../common_components/PaginationComp";
 
 interface ProjectFollowUpsProps {
   leadId: string;
@@ -30,10 +32,17 @@ const getIcon = (index: number) => {
 };
 
 const ProjectFollowUps = ({ leadId }: ProjectFollowUpsProps) => {
+  const [pageState, setPageState] = useState({ leadId, page: 1 });
+  const [rowsPerPage, setRowsPerPage] = useState(20);
+  const page = pageState.leadId === leadId ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ leadId, page: nextPage });
+
   const { data: followUpsData, isLoading: isFollowUpsLoading, error: followUpsError } = useGetProjectFollowUpsQuery(
-    { leadId, page: 1, limit: 100 },
+    { leadId, page, limit: rowsPerPage },
     { skip: !leadId }
   );
+
+  const totalItems = followUpsData?.total || 0;
 
   const followUps = followUpsData?.followUps
     ? [...followUpsData.followUps].sort(
@@ -94,6 +103,21 @@ const ProjectFollowUps = ({ leadId }: ProjectFollowUpsProps) => {
           ))
         )}
       </div>
+      {!isFollowUpsLoading && !followUpsError && totalItems > 0 && (
+        <div className="md:px-6 md:pb-4 px-4 pb-4 border-t border-[#E5E7EB] pt-3">
+          <PaginationComp
+            totalItems={totalItems}
+            page={page}
+            rowsPerPage={rowsPerPage}
+            onPageChange={setPage}
+            onRowsPerPageChange={(size) => {
+              setRowsPerPage(size);
+              setPage(1);
+            }}
+            pageSizeOptions={[10, 20, 50]}
+          />
+        </div>
+      )}
     </div>
   );
 };

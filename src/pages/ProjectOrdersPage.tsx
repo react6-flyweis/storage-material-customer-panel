@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { ArrowLeft, Search, Eye, ChevronDown } from "lucide-react";
 import { useNavigate, useParams } from "react-router-dom";
+import { PaginationComp } from "@/components/common_components/PaginationComp";
 import {
   useGetProjectOrdersQuery,
   type ProjectOrderApi,
@@ -76,6 +77,7 @@ const ProjectOrdersPage: React.FC = () => {
   const [coilTypeFilter] = useState("Select Coil Tye");
   const [dateFilter, setDateFilter] = useState("All Time");
   const [rowsPerPage, setRowsPerPage] = useState("10");
+  const [page, setPage] = useState(1);
   const [searchQuery, setSearchQuery] = useState("");
 
   const rawOrders: ProjectOrderApi[] = projectOrdersData?.orders || [];
@@ -148,9 +150,13 @@ const ProjectOrdersPage: React.FC = () => {
     return true;
   });
 
+  const limit = parseInt(rowsPerPage, 10) || 10;
+  const totalItems = filteredOrders.length;
+  const totalPages = Math.max(1, Math.ceil(totalItems / limit));
+  const safePage = Math.min(page, totalPages);
   const displayedOrders = filteredOrders.slice(
-    0,
-    parseInt(rowsPerPage, 10) || 10
+    (safePage - 1) * limit,
+    safePage * limit
   );
 
   return (
@@ -199,7 +205,10 @@ const ProjectOrdersPage: React.FC = () => {
             <div className="relative">
               <select
                 value={activeTab}
-                onChange={(e) => setActiveTab(e.target.value as typeof activeTab)}
+                onChange={(e) => {
+                  setActiveTab(e.target.value as typeof activeTab);
+                  setPage(1);
+                }}
                 className="appearance-none bg-white border border-[#D0D5DD] text-[#344054] text-xs font-medium rounded-lg pl-3 pr-8 py-2 focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
               >
                 <option value="Select Order Status">Select Order Status</option>
@@ -235,7 +244,10 @@ const ProjectOrdersPage: React.FC = () => {
             <div className="relative">
               <select
                 value={rowsPerPage}
-                onChange={(e) => setRowsPerPage(e.target.value)}
+                onChange={(e) => {
+                  setRowsPerPage(e.target.value);
+                  setPage(1);
+                }}
                 className="appearance-none bg-white border border-[#D0D5DD] text-[#344054] text-xs font-medium rounded-md pl-2 pr-6 py-1 focus:outline-none"
               >
                 <option value="10">10</option>
@@ -254,7 +266,10 @@ const ProjectOrdersPage: React.FC = () => {
               type="text"
               placeholder="Search"
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => {
+                setSearchQuery(e.target.value);
+                setPage(1);
+              }}
               className="w-full bg-white border border-[#E4E7EC] rounded-md pl-8 pr-3 py-1.5 text-xs text-[#101828] placeholder-[#98A2B3] focus:outline-none focus:ring-2 focus:ring-[#2563EB]"
             />
           </div>
@@ -355,6 +370,22 @@ const ProjectOrdersPage: React.FC = () => {
             </table>
           )}
         </div>
+
+        {!isLoading && !isError && totalItems > 0 && (
+          <div className="border-t border-[#F2F4F7] px-4 py-2">
+            <PaginationComp
+              totalItems={totalItems}
+              page={safePage}
+              rowsPerPage={limit}
+              onPageChange={setPage}
+              onRowsPerPageChange={(size) => {
+                setRowsPerPage(String(size));
+                setPage(1);
+              }}
+              pageSizeOptions={[10, 25, 50]}
+            />
+          </div>
+        )}
       </div>
     </div>
   );

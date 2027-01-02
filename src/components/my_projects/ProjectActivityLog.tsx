@@ -1,6 +1,8 @@
+import { useState } from "react";
 import { CalendarDays, Loader2 } from "lucide-react";
 import { useGetProjectActivityQuery } from "@/redux/api/projectsApi";
 import type { ActivityItem } from "@/redux/api/projectsApi";
+import { PaginationComp } from "../common_components/PaginationComp";
 
 interface ProjectActivityLogProps {
   leadId: string;
@@ -62,10 +64,15 @@ const getActivityMessage = (item: ActivityItem): string => {
 };
 
 const ProjectActivityLog = ({ leadId }: ProjectActivityLogProps) => {
+  const [pageState, setPageState] = useState({ leadId, page: 1 });
+  const [rowsPerPage, setRowsPerPage] = useState(20);
+  const page = pageState.leadId === leadId ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ leadId, page: nextPage });
+
   const { data, isLoading, error } = useGetProjectActivityQuery({
     leadId,
-    page: 1,
-    limit: 20,
+    page,
+    limit: rowsPerPage,
   });
 
   if (isLoading) {
@@ -93,6 +100,7 @@ const ProjectActivityLog = ({ leadId }: ProjectActivityLogProps) => {
   }
 
   const activities = data?.activity || [];
+  const totalItems = data?.total || 0;
 
   return (
     <div className="rounded-lg border border-[#98A2B3] bg-white p-5">
@@ -137,6 +145,22 @@ const ProjectActivityLog = ({ leadId }: ProjectActivityLogProps) => {
               </div>
             ))}
           </div>
+        </div>
+      )}
+
+      {totalItems > 0 && (
+        <div className="mt-4 pt-3 border-t border-[#E5E7EB]">
+          <PaginationComp
+            totalItems={totalItems}
+            page={page}
+            rowsPerPage={rowsPerPage}
+            onPageChange={setPage}
+            onRowsPerPageChange={(size) => {
+              setRowsPerPage(size);
+              setPage(1);
+            }}
+            pageSizeOptions={[10, 20, 50]}
+          />
         </div>
       )}
     </div>
