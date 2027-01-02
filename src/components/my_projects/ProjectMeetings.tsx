@@ -4,6 +4,7 @@ import DarkBlueMailIcon from "../../assets/icon/DarkBlueMailIcon.svg";
 import { useGetProjectMeetingsQuery, type MeetingItem } from "@/redux/api/projectsApi";
 import { Check, Copy, Loader2 } from "lucide-react";
 import { useState } from "react";
+import { PaginationComp } from "../common_components/PaginationComp";
 
 /** Join only for a scheduled online meeting that has a link. */
 const isMeetingJoinable = (meeting: MeetingItem) =>
@@ -83,10 +84,17 @@ const getMeetingStyles = (index: number) => {
 };
 
 const ProjectMeetings = ({ leadId }: ProjectMeetingsProps) => {
+  const [pageState, setPageState] = useState({ leadId, page: 1 });
+  const [rowsPerPage, setRowsPerPage] = useState(20);
+  const page = pageState.leadId === leadId ? pageState.page : 1;
+  const setPage = (nextPage: number) => setPageState({ leadId, page: nextPage });
+
   const { data: meetingsData, isLoading: isMeetingsLoading, error: meetingsError } = useGetProjectMeetingsQuery(
-    { leadId, page: 1, limit: 100 },
+    { leadId, page, limit: rowsPerPage },
     { skip: !leadId }
   );
+
+  const totalItems = meetingsData?.total || 0;
 
   const meetings = meetingsData?.meetings
     ? [...meetingsData.meetings].sort(
@@ -184,6 +192,22 @@ const ProjectMeetings = ({ leadId }: ProjectMeetingsProps) => {
           })
         )}
       </div>
+
+      {!isMeetingsLoading && !meetingsError && totalItems > 0 && (
+        <div className="border-t border-[#E5E7EB] pt-3">
+          <PaginationComp
+            totalItems={totalItems}
+            page={page}
+            rowsPerPage={rowsPerPage}
+            onPageChange={setPage}
+            onRowsPerPageChange={(size) => {
+              setRowsPerPage(size);
+              setPage(1);
+            }}
+            pageSizeOptions={[10, 20, 50]}
+          />
+        </div>
+      )}
     </div>
   );
 };
